@@ -13,16 +13,23 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build Go binary and .deb package via Docker
-        shell: bash
+        shell: powershell
         run: |
-          set -e
-          rm -rf pkg syspulse*.deb
-          docker run --rm -v "${{ github.workspace }}:/work" -w /work ubuntu:24.04 bash -c "set -e && apt-get update -qq && apt-get install -y -qq golang-go dpkg-dev >/dev/null && GOOS=linux GOARCH=amd64 go build -o syspulse main.go && mkdir -p pkg/DEBIAN pkg/usr/local/bin && cp syspulse pkg/usr/local/bin/syspulse && chmod 755 pkg/usr/local/bin/syspulse && printf '%%s\n' 'Package: syspulse' 'Version: 1.0.${{ github.run_number }}' 'Section: utils' 'Priority: optional' 'Architecture: amd64' 'Maintainer: Ruslan Kaderov <deployer@example.com>' 'Description: Syspulse system status CLI tool' > pkg/DEBIAN/control && dpkg-deb --build pkg syspulse_1.0.${{ github.run_number }}_amd64.deb"
+          $ErrorActionPreference = "Stop"
+          if (Test-Path pkg) { Remove-Item -Recurse -Force pkg }
+          Get-ChildItem -Filter "syspulse*.deb" -ErrorAction SilentlyContinue | Remove-Item -Force
+          $ws = "${{ github.workspace }}" -replace '\\', '/'
+          $ver = "1.0.${{ github.run_number }}"
+          $deb = "syspulse_${ver}_amd64.deb"
+          $script = "set -e && apt-get update -qq && apt-get install -y -qq golang-go dpkg-dev >/dev/null && GOOS=linux GOARCH=amd64 go build -o syspulse main.go && mkdir -p pkg/DEBIAN pkg/usr/local/bin && cp syspulse pkg/usr/local/bin/syspulse && chmod 755 pkg/usr/local/bin/syspulse && printf '%%s\n' 'Package: syspulse' 'Version: ${ver}' 'Section: utils' 'Priority: optional' 'Architecture: amd64' 'Maintainer: Ruslan Kaderov <deployer@example.com>' 'Description: Syspulse system status CLI tool' > pkg/DEBIAN/control && dpkg-deb --build pkg ${deb}"
+          docker run --rm -v "${ws}:/work" -w /work ubuntu:24.04 bash -c "$script"
+          if (-not (Test-Path $deb)) { throw "DEB file not created: $deb" }
 
       - name: Upload .deb to Nexus APT repository
-        shell: bash
+        shell: powershell
         run: |
-          set -e
-          DEB_FILE="syspulse_1.0.${{ github.run_number }}_amd64.deb"
-          test -f "$DEB_FILE"
-          curl -f -v -u "${{ secrets.NEXUS_USER }}:${{ secrets.NEXUS_PASSWORD }}" -F "asset=@${DEB_FILE}" "${{ secrets.NEXUS_URL }}/repository/syspulse/"
+          $ErrorActionPreference = "Stop"
+          $deb = "syspulse_1.0.${{ github.run_number }}_amd64.deb"
+          if (-not (Test-Path $deb)) { throw "DEB file not found: $deb" }
+          curl.exe -f -sS -u "${{ secrets.NEXUS_USER }}:${{ secrets.NEXUS_PASSWORD }}" -F "asset=@${deb}" "${{ secrets.NEXUS_URL }}/repository/syspulse/"
+          Write-Host "Uploaded $deb to Nexus"
