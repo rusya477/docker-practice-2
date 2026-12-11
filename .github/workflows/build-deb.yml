@@ -1,35 +1,37 @@
-name: Build and Publish DEB to Nexus
-
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
-
-jobs:
-  build-and-publish:
-    runs-on: self-hosted
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Build Go binary and .deb package via Docker
-        shell: powershell
-        run: |
-          $ErrorActionPreference = "Stop"
-          if (Test-Path pkg) { Remove-Item -Recurse -Force pkg }
-          Get-ChildItem -Filter "syspulse*.deb" -ErrorAction SilentlyContinue | Remove-Item -Force
-          $ws = "${{ github.workspace }}" -replace '\\', '/'
-          $ver = "1.0.${{ github.run_number }}"
-          $deb = "syspulse_${ver}_amd64.deb"
-          $script = "set -e && apt-get update -qq && apt-get install -y -qq golang-go dpkg-dev >/dev/null && GOOS=linux GOARCH=amd64 go build -o syspulse main.go && mkdir -p pkg/DEBIAN pkg/usr/local/bin && cp syspulse pkg/usr/local/bin/syspulse && chmod 755 pkg/usr/local/bin/syspulse && printf '%%s\n' 'Package: syspulse' 'Version: ${ver}' 'Section: utils' 'Priority: optional' 'Architecture: amd64' 'Maintainer: Ruslan Kaderov <deployer@example.com>' 'Description: Syspulse system status CLI tool' > pkg/DEBIAN/control && dpkg-deb --build pkg ${deb}"
-          docker run --rm -v "${ws}:/work" -w /work ubuntu:24.04 bash -c "$script"
-          if (-not (Test-Path $deb)) { throw "DEB file not created: $deb" }
-
-      - name: Upload .deb to Nexus APT repository
-        shell: powershell
-        run: |
-          $ErrorActionPreference = "Stop"
-          $deb = "syspulse_1.0.${{ github.run_number }}_amd64.deb"
-          if (-not (Test-Path $deb)) { throw "DEB file not found: $deb" }
-          curl.exe -f -sS -u "${{ secrets.NEXUS_USER }}:${{ secrets.NEXUS_PASSWORD }}" -F "asset=@${deb}" "${{ secrets.NEXUS_URL }}/repository/syspulse/"
-          Write-Host "Uploaded $deb to Nexus"
+name: Build and Publish DEB to Nexus 
+ 
+on: 
+  push: 
+    branches: [ main, master ] 
+  workflow_dispatch: 
+ 
+jobs: 
+  build-and-publish: 
+    runs-on: self-hosted 
+    steps: 
+      - name: Checkout repository 
+        uses: actions/checkout@v4 
+ 
+      - name: Build Go binary and .deb package via Docker 
+        shell: powershell 
+        run: | 
+          $ErrorActionPreference = "Stop" 
+          if (Test-Path pkg) { Remove-Item -Recurse -Force pkg } 
+          Get-ChildItem -Filter "syspulse*.deb" -ErrorAction SilentlyContinue | Remove-Item -Force 
+          $ws = "${{ github.workspace }}" -replace '\\', '/' 
+          $ver = "1.0.${{ github.run_number }}" 
+          $deb = "syspulse_${ver}_amd64.deb" 
+          $c1 = "set -e && apt-get update -qq && apt-get install -y -qq golang-go dpkg-dev >/dev/null" 
+          $c2 = "GOOS=linux GOARCH=amd64 go build -o syspulse main.go && mkdir -p pkg/DEBIAN pkg/usr/local/bin && cp syspulse pkg/usr/local/bin/syspulse && chmod 755 pkg/usr/local/bin/syspulse" 
+          $c3 = "printf 'Package: syspulse\nVersion: ${ver}\nSection: utils\nPriority: optional\nArchitecture: amd64\nMaintainer: Ruslan Kaderov <deployer@example.com>\nDescription: Syspulse CLI\n' > pkg/DEBIAN/control && dpkg-deb --build pkg ${deb}" 
+          docker run --rm -v "${ws}:/work" -w /work ubuntu:24.04 bash -c "$c1 && $c2 && $c3" 
+          if (-not (Test-Path $deb)) { throw "DEB file not created: $deb" } 
+ 
+      - name: Upload .deb to Nexus APT repository 
+        shell: powershell 
+        run: | 
+          $ErrorActionPreference = "Stop" 
+          $deb = "syspulse_1.0.${{ github.run_number }}_amd64.deb" 
+          if (-not (Test-Path $deb)) { throw "DEB file not found: $deb" } 
+          curl.exe -f -sS -u "${{ secrets.NEXUS_USER }}:${{ secrets.NEXUS_PASSWORD }}" -F "asset=@${deb}" "${{ secrets.NEXUS_URL }}/repository/syspulse/" 
+          Write-Host "Uploaded $deb to Nexus" 
