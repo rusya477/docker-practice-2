@@ -33,5 +33,9 @@ jobs:
           $ErrorActionPreference = "Stop" 
           $deb = "syspulse_1.0.${{ github.run_number }}_amd64.deb" 
           if (-not (Test-Path $deb)) { throw "DEB file not found: $deb" } 
-          curl.exe -f -sS -u "${{ secrets.NEXUS_USER }}:${{ secrets.NEXUS_PASSWORD }}" -F "asset=@${deb}" "${{ secrets.NEXUS_URL }}/repository/syspulse/" 
+          $url = "${{ secrets.NEXUS_URL }}/repository/syspulse/$deb" 
+          $code = curl.exe -s -o nexus_resp.txt -w "%%{http_code}" -u "${{ secrets.NEXUS_USER }}:${{ secrets.NEXUS_PASSWORD }}" -X PUT --data-binary "@$deb" "$url" 
+          Write-Host "HTTP status: $code" 
+          if (Test-Path nexus_resp.txt) { Get-Content nexus_resp.txt } 
+          if ([int]$code -ge 400) { throw "Upload failed with HTTP $code" } 
           Write-Host "Uploaded $deb to Nexus" 
