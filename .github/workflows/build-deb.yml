@@ -1,0 +1,28 @@
+name: Build and Publish DEB to Nexus
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-and-publish:
+    runs-on: self-hosted
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Go binary and .deb package via Docker
+        shell: bash
+        run: |
+          set -e
+          rm -rf pkg syspulse*.deb
+          docker run --rm -v "${{ github.workspace }}:/work" -w /work ubuntu:24.04 bash -c "set -e && apt-get update -qq && apt-get install -y -qq golang-go dpkg-dev >/dev/null && GOOS=linux GOARCH=amd64 go build -o syspulse main.go && mkdir -p pkg/DEBIAN pkg/usr/local/bin && cp syspulse pkg/usr/local/bin/syspulse && chmod 755 pkg/usr/local/bin/syspulse && printf '%%s\n' 'Package: syspulse' 'Version: 1.0.${{ github.run_number }}' 'Section: utils' 'Priority: optional' 'Architecture: amd64' 'Maintainer: Ruslan Kaderov <deployer@example.com>' 'Description: Syspulse system status CLI tool' > pkg/DEBIAN/control && dpkg-deb --build pkg syspulse_1.0.${{ github.run_number }}_amd64.deb"
+
+      - name: Upload .deb to Nexus APT repository
+        shell: bash
+        run: |
+          set -e
+          DEB_FILE="syspulse_1.0.${{ github.run_number }}_amd64.deb"
+          test -f "$DEB_FILE"
+          curl -f -v -u "${{ secrets.NEXUS_USER }}:${{ secrets.NEXUS_PASSWORD }}" -F "asset=@${DEB_FILE}" "${{ secrets.NEXUS_URL }}/repository/syspulse/"
